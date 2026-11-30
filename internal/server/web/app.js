@@ -4594,6 +4594,24 @@ const SecondOutlinePane = forwardRef(function SecondOutlinePane({
     () => isFiltering && nodes ? tree.filterTree(nodes, searchQuery, [], true) : nodes,
     [nodes, searchQuery, isFiltering]
   );
+  // Same "select/deselect all visible" master toggle as the primary pane —
+  // see its own comment for why "visible" means flattenVisible, not every
+  // node in the file.
+  const visibleMarkIds = useMemo(
+    () => tree.flattenVisible(displayNodes || []).map((n) => n.id),
+    [displayNodes]
+  );
+  const visibleMarkedCount = useMemo(
+    () => visibleMarkIds.filter((id) => markedNodeIds.has(id)).length,
+    [visibleMarkIds, markedNodeIds]
+  );
+  const allVisibleMarked = visibleMarkIds.length > 0 && visibleMarkedCount === visibleMarkIds.length;
+  const someVisibleMarked = visibleMarkedCount > 0 && !allVisibleMarked;
+  const toggleSelectAllVisible = useCallback(() => {
+    if (visibleMarkIds.length === 0) return;
+    setMarkedNodeIds(allVisibleMarked ? new Set() : new Set(visibleMarkIds));
+    lastMarkActivityRef.current = Date.now();
+  }, [visibleMarkIds, allVisibleMarked]);
 
   if (!currentFile) {
     return html`
@@ -4671,7 +4689,21 @@ const SecondOutlinePane = forwardRef(function SecondOutlinePane({
             markedNodeIds=${checkboxesVisible ? markedNodeIds : null} onToggleMark=${checkboxesVisible ? toggleNodeMark : null} />
         `)}
       </div>
-      ${markedNodeIds.size > 0 && html`
+      ${!isActive && markedNodeIds.size > 0 && html`
+        <span className="pane-marked-badge" title="This pane has marked items — click into it to act on them">
+          ${markedNodeIds.size} marked
+        </span>
+      `}
+      ${isActive && checkboxesVisible && html`
+        <button className="mark-select-all-fab"
+                style=${{ bottom: markedNodeIds.size > 0 ? "76px" : "24px" }}
+                title=${allVisibleMarked ? "Deselect all visible items" : "Select all visible items"}
+                onClick=${toggleSelectAllVisible}>
+          <input type="checkbox" readOnly checked=${allVisibleMarked}
+                 ref=${(el) => { if (el) el.indeterminate = someVisibleMarked; }} />
+        </button>
+      `}
+      ${isActive && markedNodeIds.size > 0 && html`
         <button className="marked-fab" onClick=${() => setOutlineBulkPanelOpen((v) => !v)}>
           Marked For Action <span className="marked-count">${markedNodeIds.size}</span>
         </button>
@@ -8199,6 +8231,26 @@ function App() {
     () => tree.applyTransclusions(visibleNodes, currentFile, transclusionCache),
     [visibleNodes, currentFile, transclusionCache]
   );
+  // Backs the "select/deselect all visible" master toggle beside the
+  // Marked-For-Action button — "visible" deliberately matches what's
+  // actually on screen right now (respects fold state), via the same
+  // flattenVisible helper the outline's own navigation uses, so toggling
+  // never silently reaches into collapsed subtrees you can't see.
+  const visibleMarkIds = useMemo(
+    () => tree.flattenVisible(displayNodes || []).map((n) => n.id),
+    [displayNodes]
+  );
+  const visibleMarkedCount = useMemo(
+    () => visibleMarkIds.filter((id) => markedNodeIds.has(id)).length,
+    [visibleMarkIds, markedNodeIds]
+  );
+  const allVisibleMarked = visibleMarkIds.length > 0 && visibleMarkedCount === visibleMarkIds.length;
+  const someVisibleMarked = visibleMarkedCount > 0 && !allVisibleMarked;
+  const toggleSelectAllVisible = useCallback(() => {
+    if (visibleMarkIds.length === 0) return;
+    setMarkedNodeIds(allVisibleMarked ? new Set() : new Set(visibleMarkIds));
+    lastOutlineMarkActivityRef.current = Date.now();
+  }, [visibleMarkIds, allVisibleMarked]);
   // Fetches any cross-file transclusion sources referenced by the visible
   // tree that aren't already cached. Same-file references never reach
   // here — applyTransclusions resolves those live from visibleNodes itself.
@@ -11972,7 +12024,21 @@ function App() {
                   onNavigate=${loadFile} />
               `}
             </div>
-            ${markedNodeIds.size > 0 && html`
+            ${activePane !== "primary" && markedNodeIds.size > 0 && html`
+              <span className="pane-marked-badge" title="This pane has marked items — click into it to act on them">
+                ${markedNodeIds.size} marked
+              </span>
+            `}
+            ${activePane === "primary" && checkboxesVisible && html`
+              <button className="mark-select-all-fab"
+                      style=${{ bottom: markedNodeIds.size > 0 ? "76px" : "24px" }}
+                      title=${allVisibleMarked ? "Deselect all visible items" : "Select all visible items"}
+                      onClick=${toggleSelectAllVisible}>
+                <input type="checkbox" readOnly checked=${allVisibleMarked}
+                       ref=${(el) => { if (el) el.indeterminate = someVisibleMarked; }} />
+              </button>
+            `}
+            ${activePane === "primary" && markedNodeIds.size > 0 && html`
               <button className="marked-fab" onClick=${() => setOutlineBulkPanelOpen((v) => !v)}>
                 Marked For Action <span className="marked-count">${markedNodeIds.size}</span>
               </button>

@@ -2854,6 +2854,7 @@ header.header-tinted {
   min-width: 0;
   overflow-y: auto;
   height: 100%;
+  position: relative; /* anchors .pane-marked-badge to this pane, not the viewport */
 }
 
 /* Split view — a second, independent outline pane alongside the primary
@@ -2894,6 +2895,7 @@ header.header-tinted {
   min-width: 0;
   overflow: hidden;
   border: 2px solid transparent;
+  position: relative; /* anchors .pane-marked-badge to this pane, not the viewport */
 }
 .second-pane.pane-active,
 .outline-pane.pane-active {
@@ -6511,6 +6513,60 @@ a.org-file-link {
   box-shadow: 0 4px 16px rgba(0,0,0,0.3);
 }
 .marked-fab:hover { opacity: 0.92; }
+
+/* Master "select/deselect all visible" toggle, sitting right above the
+   Marked-For-Action fab (or in its spot when nothing's marked yet) —
+   `bottom` is set inline per-render since it depends on whether the fab
+   below it is currently showing. Always visible whenever mark checkboxes
+   are on at all, unlike the fab itself which only appears once something
+   is marked. */
+.mark-select-all-fab {
+  position: fixed;
+  right: 24px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+}
+.mark-select-all-fab:hover { opacity: 0.92; }
+.mark-select-all-fab input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  pointer-events: none;
+}
+
+/* Shown on whichever pane is NOT active, when it's still holding marked
+   items — the select-all/Marked-For-Action fabs only ever show for the
+   active pane (they'd otherwise literally overlap, both being
+   position:fixed to the same viewport corner), so without this a pane's
+   pending marks would be invisible the moment you click into the other
+   one. Anchored to the pane's own box (position:relative on .outline-pane
+   / .second-pane), not the viewport, so it never collides with the other
+   pane's own badge or fab. Purely informational — click into the pane
+   itself (which reactivates it) to act on the marks, not the badge. */
+.pane-marked-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 50;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.85;
+  pointer-events: none;
+}
 
 .marked-count {
   display: inline-flex;
