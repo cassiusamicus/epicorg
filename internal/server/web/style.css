@@ -2432,12 +2432,35 @@ header.header-tinted {
 /* Sidebar — Favorites / Recent Files */
 .sidebar {
   flex-shrink: 0;
-  width: 200px;
+  /* width set inline (see sidebarWidth) — resizable via .sidebar-gripper */
+  height: 100%;
+  border-right: 1px solid var(--border);
+  position: relative;
+}
+
+/* The actual scrolling box — kept separate from .sidebar itself so
+   .sidebar-gripper (a direct, absolutely-positioned child of .sidebar)
+   stays pinned to the pane's edge instead of scrolling away with the
+   favorites/bookmarks/recent-files content. */
+.sidebar-scroll {
   height: 100%;
   overflow-y: auto;
   padding-right: 16px;
-  border-right: 1px solid var(--border);
-  position: relative;
+}
+
+.sidebar-gripper {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 5;
+}
+.sidebar-gripper:hover,
+.sidebar-gripper:active {
+  background: var(--accent);
 }
 
 /* Navigation panel — heading-only table of contents */

@@ -6011,8 +6011,23 @@ function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, 
   `;
 }
 
-function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavorite, onReorderFavorites, bookmarks, onNavigateToBookmark, onDeleteBookmark, onReorderBookmarks, bookmarkPanelVisible, onToggleBookmarkPanel, textMode, onToggleSidebar, onOpenTodayJournal, onOpenJournalList, onRenameFile, onDeleteFile, onClearRecentFiles, onOpenQuickSwitcher, onOpenTextSearch, onOpenWorkspace, savedSearches, onRunSavedSearch, onDeleteSavedSearch, navPanelVisible, onToggleNavPanel }) {
+function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavorite, onReorderFavorites, width, onWidthChange, bookmarks, onNavigateToBookmark, onDeleteBookmark, onReorderBookmarks, bookmarkPanelVisible, onToggleBookmarkPanel, textMode, onToggleSidebar, onOpenTodayJournal, onOpenJournalList, onRenameFile, onDeleteFile, onClearRecentFiles, onOpenQuickSwitcher, onOpenTextSearch, onOpenWorkspace, savedSearches, onRunSavedSearch, onDeleteSavedSearch, navPanelVisible, onToggleNavPanel }) {
   const dragIndexRef = useRef(null);
+  const onGripperMouseDown = (e) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = width;
+    const onMove = (ev) => {
+      const dx = ev.clientX - startX; // dragging right (away from the left edge) widens the sidebar
+      onWidthChange(Math.max(160, Math.min(420, startWidth + dx)));
+    };
+    const onUp = () => {
+      document.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseup", onUp);
+    };
+    document.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseup", onUp);
+  };
   const favoriteDragIndexRef = useRef(null);
   const [renameConfirm, setRenameConfirm] = useState(null); // { oldName, newName }
   const [renameBusy, setRenameBusy] = useState(false);
@@ -6032,7 +6047,9 @@ function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavori
   };
 
   return html`
-    <div className="sidebar">
+    <div className="sidebar" style=${{width: width + "px"}}>
+      <div className="sidebar-gripper" onMouseDown=${onGripperMouseDown} title="Drag to resize"></div>
+      <div className="sidebar-scroll">
       <div className="panel-icon-strip">
         <button className="panel-toggle-btn active" onClick=${onToggleSidebar}
                 title="Close sidebar"><${IconDoc} /></button>
@@ -6176,6 +6193,7 @@ function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavori
           </div>
         </div>
       `}
+      </div>
     </div>
   `;
 }
@@ -8021,6 +8039,13 @@ function App() {
   const [tagPanelWidth, setTagPanelWidth] = useState(() => {
     try {
       const s = parseInt(localStorage.getItem("epicorg.tagPanelWidth"), 10);
+      if (Number.isFinite(s) && s > 0) return s;
+    } catch {}
+    return 200;
+  });
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      const s = parseInt(localStorage.getItem("epicorg.sidebarWidth"), 10);
       if (Number.isFinite(s) && s > 0) return s;
     } catch {}
     return 200;
@@ -11518,6 +11543,11 @@ function App() {
     try { localStorage.setItem("epicorg.tagPanelWidth", String(w)); } catch {}
   }, []);
 
+  const setSidebarWidthPersisted = useCallback((w) => {
+    setSidebarWidth(w);
+    try { localStorage.setItem("epicorg.sidebarWidth", String(w)); } catch {}
+  }, []);
+
   const toggleTagPanel = useCallback(() => {
     setTagPanelVisible((v) => {
       const next = !v;
@@ -11922,6 +11952,7 @@ function App() {
         ${sidebarVisible && html`
           <${Sidebar} favorites=${validFavorites} recentFiles=${validRecentFiles} currentFile=${currentFile}
             onSelect=${openFileIntoActivePane} onToggleFavorite=${toggleFavorite} onReorderFavorites=${reorderFavorites}
+            width=${sidebarWidth} onWidthChange=${setSidebarWidthPersisted}
             bookmarks=${fileOnlyBookmarks}
             onNavigateToBookmark=${navigateToBookmark}
             onDeleteBookmark=${deleteBookmark}
