@@ -537,8 +537,9 @@ func (s *Store) RenameFile(name, newName string) error {
 	if favs, err := s.readFavoritesLocked(); err == nil {
 		for i, f := range favs {
 			if f == name {
+				// In place, not appended/re-sorted — a rename shouldn't
+				// move a favorite's position in its custom order.
 				favs[i] = newName
-				sort.Strings(favs)
 				s.writeFavoritesLocked(favs)
 				break
 			}
@@ -575,7 +576,9 @@ func (s *Store) GetFavorites() ([]string, error) {
 }
 
 // SetFavorite adds or removes name from the favorites list and returns the
-// updated list.
+// updated list. A newly-added favorite goes to the end of the list, and
+// everything else keeps its existing position — favorites have a
+// user-chosen order (see ReorderFavorites), not an alphabetical one.
 func (s *Store) SetFavorite(name string, favorite bool) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -597,12 +600,50 @@ func (s *Store) SetFavorite(name string, favorite bool) ([]string, error) {
 	} else if !favorite && idx != -1 {
 		favs = append(favs[:idx], favs[idx+1:]...)
 	}
-	sort.Strings(favs)
 
 	if err := s.writeFavoritesLocked(favs); err != nil {
 		return nil, err
 	}
 	return favs, nil
+}
+
+// ReorderFavorites replaces the favorites order with newOrder and returns
+// the updated list. newOrder is filtered down to names that are actually
+// currently favorited (silently dropping anything else — e.g. a client
+// with a stale list), and any current favorite missing from newOrder is
+// appended at the end rather than dropped, so a partial or out-of-date
+// reorder request can never silently un-favorite something.
+func (s *Store) ReorderFavorites(newOrder []string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	current, err := s.readFavoritesLocked()
+	if err != nil {
+		return nil, err
+	}
+	currentSet := make(map[string]bool, len(current))
+	for _, f := range current {
+		currentSet[f] = true
+	}
+
+	seen := make(map[string]bool, len(newOrder))
+	result := make([]string, 0, len(current))
+	for _, name := range newOrder {
+		if currentSet[name] && !seen[name] {
+			result = append(result, name)
+			seen[name] = true
+		}
+	}
+	for _, f := range current {
+		if !seen[f] {
+			result = append(result, f)
+		}
+	}
+
+	if err := s.writeFavoritesLocked(result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // writeFavoritesLocked persists favs to the sidecar. Caller must hold s.mu.

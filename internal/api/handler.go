@@ -433,6 +433,22 @@ func (h *handlers) setFavorite(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{"favorites": favs})
 }
 
+func (h *handlers) reorderFavorites(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Order []string `json:"order"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	favs, err := h.store.ReorderFavorites(req.Order)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]interface{}{"favorites": favs})
+}
+
 func (h *handlers) diskHash(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("abs")
 	if name == "" {

@@ -5937,7 +5937,7 @@ function SidebarBookmarkRow({ entry, onNavigate, onDelete, onDragStart, onDragOv
   `;
 }
 
-function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, onRenameStart, onDeleteStart }) {
+function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, onRenameStart, onDeleteStart, onDragStart, onDragOver, onDrop }) {
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -5967,7 +5967,11 @@ function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, 
   const cancelRename = () => { setRenaming(false); setRenameValue(""); };
 
   return html`
-    <div className=${"sidebar-item" + (active ? " active" : "")}>
+    <div className=${"sidebar-item" + (active ? " active" : "")}
+         draggable=${!!onDragStart}
+         onDragStart=${onDragStart}
+         onDragOver=${onDragOver}
+         onDrop=${onDrop}>
       ${renaming
         ? html`
           <input ref=${inputRef} className="sidebar-rename-input"
@@ -5979,6 +5983,7 @@ function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, 
                  }}
                  onBlur=${cancelRename} />`
         : html`
+          ${onDragStart && html`<span className="sidebar-drag-handle" title="Drag to reorder">☰</span>`}
           <span className="sidebar-item-main" onClick=${() => onSelect(name)} title=${name}>
             <span className="sidebar-item-icon"><${IconDoc}/></span>
             <span className="sidebar-item-name">${displayName}</span>
@@ -6006,8 +6011,9 @@ function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, 
   `;
 }
 
-function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavorite, bookmarks, onNavigateToBookmark, onDeleteBookmark, onReorderBookmarks, bookmarkPanelVisible, onToggleBookmarkPanel, textMode, onToggleSidebar, onOpenTodayJournal, onOpenJournalList, onRenameFile, onDeleteFile, onClearRecentFiles, onOpenQuickSwitcher, onOpenTextSearch, onOpenWorkspace, savedSearches, onRunSavedSearch, onDeleteSavedSearch, navPanelVisible, onToggleNavPanel }) {
+function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavorite, onReorderFavorites, bookmarks, onNavigateToBookmark, onDeleteBookmark, onReorderBookmarks, bookmarkPanelVisible, onToggleBookmarkPanel, textMode, onToggleSidebar, onOpenTodayJournal, onOpenJournalList, onRenameFile, onDeleteFile, onClearRecentFiles, onOpenQuickSwitcher, onOpenTextSearch, onOpenWorkspace, savedSearches, onRunSavedSearch, onDeleteSavedSearch, navPanelVisible, onToggleNavPanel }) {
   const dragIndexRef = useRef(null);
+  const favoriteDragIndexRef = useRef(null);
   const [renameConfirm, setRenameConfirm] = useState(null); // { oldName, newName }
   const [renameBusy, setRenameBusy] = useState(false);
   const [renameResult, setRenameResult] = useState(null); // { filesChanged, replacements }
@@ -6113,10 +6119,20 @@ function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavori
         </div>
         ${favorites.length === 0
           ? html`<div className="sidebar-empty">Star a file to pin it here</div>`
-          : favorites.map((name) => html`
+          : favorites.map((name, i) => html`
               <${SidebarFileRow} key=${"fav-" + name} name=${name} active=${name === currentFile}
                 isFavorite=${true} onSelect=${onSelect} onToggleFavorite=${onToggleFavorite}
-                onRenameStart=${handleRenameStart} onDeleteStart=${onDeleteFile} />
+                onRenameStart=${handleRenameStart} onDeleteStart=${onDeleteFile}
+                onDragStart=${() => { favoriteDragIndexRef.current = i; }}
+                onDragOver=${(e) => e.preventDefault()}
+                onDrop=${() => {
+                  const from = favoriteDragIndexRef.current;
+                  favoriteDragIndexRef.current = null;
+                  if (from === null || from === i) return;
+                  const names = favorites.slice();
+                  names.splice(i, 0, names.splice(from, 1)[0]);
+                  onReorderFavorites(names);
+                }} />
             `)}
       </div>
       <div className="sidebar-section">
@@ -9126,6 +9142,18 @@ function App() {
     }
   }, [favorites]);
 
+  // Applied optimistically (drag-and-drop should feel instant, not wait on
+  // a round trip) — favorites are shared workspace state, so this persists
+  // server-side like toggleFavorite, not to localStorage.
+  const reorderFavorites = useCallback((newOrder) => {
+    setFavorites(newOrder);
+    api.put("/api/favorites/reorder", { order: newOrder })
+      .then((data) => setFavorites(data.favorites || newOrder))
+      .catch(() => {
+        // Leave the optimistic order as-is; the next load reconciles with the server.
+      });
+  }, []);
+
   const loadFile = useCallback(async (name) => {
     const data = await api.get(docUrl(name));
     setShowPicker(false);
@@ -11893,7 +11921,7 @@ function App() {
       <div className="app-layout">
         ${sidebarVisible && html`
           <${Sidebar} favorites=${validFavorites} recentFiles=${validRecentFiles} currentFile=${currentFile}
-            onSelect=${openFileIntoActivePane} onToggleFavorite=${toggleFavorite}
+            onSelect=${openFileIntoActivePane} onToggleFavorite=${toggleFavorite} onReorderFavorites=${reorderFavorites}
             bookmarks=${fileOnlyBookmarks}
             onNavigateToBookmark=${navigateToBookmark}
             onDeleteBookmark=${deleteBookmark}

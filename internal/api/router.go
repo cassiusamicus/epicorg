@@ -136,6 +136,13 @@ func Register(mux *http.ServeMux, store *orgfile.Store, onSave func(), defaultFi
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		}
 	})
+	mux.HandleFunc("/api/favorites/reorder", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h.reorderFavorites(w, r)
+	})
 
 	// Global bookmarks — persisted to ~/.config/epicorg/bookmarks.json,
 	// visible across all files.
