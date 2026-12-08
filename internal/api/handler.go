@@ -95,6 +95,33 @@ func (h *handlers) putSavedWorkspaces(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{"workspaces": req.Workspaces})
 }
 
+func (h *handlers) getSavedViews(w http.ResponseWriter, r *http.Request) {
+	views, err := orgfile.LoadSavedViews()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]interface{}{"views": views})
+}
+
+func (h *handlers) putSavedViews(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Views []orgfile.SavedView `json:"views"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.Views == nil {
+		req.Views = []orgfile.SavedView{}
+	}
+	if err := orgfile.SaveSavedViews(req.Views); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]interface{}{"views": req.Views})
+}
+
 func (h *handlers) createFile(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Filename string `json:"filename"`

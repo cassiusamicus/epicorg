@@ -4542,6 +4542,12 @@ const SecondOutlinePane = forwardRef(function SecondOutlinePane({
     loadFile(name) {
       loadFileLocal(name);
     },
+    // Lets App read what's currently open here when saving a view — a
+    // plain getter rather than mirrored state, since it's only ever
+    // needed at the moment of saving, not reactively.
+    getCurrentFile() {
+      return currentFileRef.current;
+    },
   }), [focusedId, maybeSnapshotForUndo, markDirty, showToast, loadFileLocal]);
 
   // --- node clipboard + per-node menu actions ---
@@ -6011,8 +6017,17 @@ function SidebarFileRow({ name, active, isFavorite, onSelect, onToggleFavorite, 
   `;
 }
 
-function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavorite, onReorderFavorites, width, onWidthChange, bookmarks, onNavigateToBookmark, onDeleteBookmark, onReorderBookmarks, bookmarkPanelVisible, onToggleBookmarkPanel, textMode, onToggleSidebar, onOpenTodayJournal, onOpenJournalList, onRenameFile, onDeleteFile, onClearRecentFiles, onOpenQuickSwitcher, onOpenTextSearch, onOpenWorkspace, savedSearches, onRunSavedSearch, onDeleteSavedSearch, navPanelVisible, onToggleNavPanel }) {
+function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavorite, onReorderFavorites, width, onWidthChange, bookmarks, onNavigateToBookmark, onDeleteBookmark, onReorderBookmarks, bookmarkPanelVisible, onToggleBookmarkPanel, textMode, onToggleSidebar, onOpenTodayJournal, onOpenJournalList, onRenameFile, onDeleteFile, onClearRecentFiles, onOpenQuickSwitcher, onOpenTextSearch, onOpenWorkspace, savedSearches, onRunSavedSearch, onDeleteSavedSearch, savedViews, onSaveCurrentView, onRunSavedView, onDeleteSavedView, navPanelVisible, onToggleNavPanel }) {
   const dragIndexRef = useRef(null);
+  const [showSaveView, setShowSaveView] = useState(false);
+  const [saveViewName, setSaveViewName] = useState("");
+  const confirmSaveView = () => {
+    const name = saveViewName.trim();
+    if (!name) return;
+    onSaveCurrentView?.(name);
+    setSaveViewName("");
+    setShowSaveView(false);
+  };
   const onGripperMouseDown = (e) => {
     e.preventDefault();
     const startX = e.clientX;
@@ -6125,6 +6140,40 @@ function Sidebar({ favorites, recentFiles, currentFile, onSelect, onToggleFavori
                 </span>
                 <button className="sidebar-saved-search-del" title="Delete saved search"
                         onClick=${(e) => { e.stopPropagation(); onDeleteSavedSearch?.(s.id); }}>×</button>
+              </div>
+            `)
+        }
+      </div>
+      <div className="sidebar-section">
+        <div className="sidebar-section-header">
+          <span className="sidebar-section-icon">🗗</span>
+          <span>Saved Views</span>
+          <button className="sidebar-section-add-btn" title="Save the current pane layout as a view"
+                  onClick=${() => setShowSaveView((v) => !v)}>+</button>
+        </div>
+        ${showSaveView && html`
+          <div className="sidebar-save-view-form">
+            <input type="text" placeholder="View name" value=${saveViewName} autoFocus
+                   onInput=${(e) => setSaveViewName(e.target.value)}
+                   onKeyDown=${(e) => {
+                     if (e.key === "Enter") confirmSaveView();
+                     else if (e.key === "Escape") { setShowSaveView(false); setSaveViewName(""); }
+                   }} />
+            <button className="sidebar-save-view-confirm" onClick=${confirmSaveView} disabled=${!saveViewName.trim()}>Save</button>
+            <button className="sidebar-save-view-cancel" onClick=${() => { setShowSaveView(false); setSaveViewName(""); }}>Cancel</button>
+          </div>
+        `}
+        ${(!savedViews || savedViews.length === 0)
+          ? html`<div className="sidebar-empty">Use + to save the current pane layout</div>`
+          : savedViews.map((v) => html`
+              <div key=${v.name} className="sidebar-item sidebar-saved-view" onClick=${() => onRunSavedView?.(v)}>
+                <span className="sidebar-item-main">
+                  <span className="sidebar-item-icon">🗗</span>
+                  <span className="sidebar-item-name"
+                        title=${v.splitOpen && v.secondFile ? `${v.primaryFile} + ${v.secondFile}` : v.primaryFile}>${v.name}</span>
+                </span>
+                <button className="sidebar-saved-search-del" title="Delete saved view"
+                        onClick=${(e) => { e.stopPropagation(); onDeleteSavedView?.(v.name); }}>×</button>
               </div>
             `)
         }
@@ -7400,6 +7449,7 @@ function App() {
   const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
   const [workspaceConfig, setWorkspaceConfig] = useState(null);
   const [savedWorkspaceProfiles, setSavedWorkspaceProfiles] = useState([]);
+  const [savedViews, setSavedViews] = useState([]);
   const [savedSearches, setSavedSearches] = useState(() => {
     try { return JSON.parse(localStorage.getItem("epicorg.savedSearches") || "[]"); } catch { return []; }
   });
@@ -8108,6 +8158,17 @@ function App() {
   const [secondPaneOpen, setSecondPaneOpen] = useState(false);
   const [activePane, setActivePane] = useState("primary"); // "primary" | "second"
   const secondPaneRef = useRef(null);
+  // Holds a file to load into the second pane once it finishes mounting —
+  // needed because restoring a Saved View may have to open the second pane
+  // and load a file into it in one action, but secondPaneRef.current is
+  // still null until after the pane's first render commits.
+  const pendingSecondPaneFileRef = useRef(null);
+  useEffect(() => {
+    if (secondPaneOpen && pendingSecondPaneFileRef.current && secondPaneRef.current) {
+      secondPaneRef.current.loadFile(pendingSecondPaneFileRef.current);
+      pendingSecondPaneFileRef.current = null;
+    }
+  }, [secondPaneOpen]);
   const [splitRatio, setSplitRatio] = useState(() => {
     try { const v = parseFloat(localStorage.getItem("epicorg.splitRatio")); return Number.isFinite(v) && v > 0.15 && v < 0.85 ? v : 0.5; } catch { return 0.5; }
   });
@@ -9032,6 +9093,7 @@ function App() {
     api.get("/api/backupsettings").then((d) => setBackupMaxVersions(d.maxVersions)).catch(() => {});
     api.get("/api/workspace").then((d) => setWorkspaceConfig(d)).catch(() => {});
     api.get("/api/saved-workspaces").then((d) => setSavedWorkspaceProfiles(d.workspaces || [])).catch(() => {});
+    api.get("/api/saved-views").then((d) => setSavedViews(d.views || [])).catch(() => {});
   }, []);
 
   // `files` is otherwise only fetched once on mount (see above) — reused
@@ -9278,6 +9340,50 @@ function App() {
       setView("outline");
     }
   }, [changeHomeDir, changeTagListFile, changeBookmarkListFile, changeJournalDir, setHomeFilePersisted, loadFile, setView]);
+
+  // Saved views: named split-pane layouts (which file is in the primary
+  // pane, and which file + split ratio in the second pane if it was open),
+  // so "the same two files in the same panes" can be restored with one click.
+  const saveCurrentAsView = useCallback(async (name) => {
+    const view = {
+      name,
+      primaryFile: currentFile || "",
+      splitOpen: !!secondPaneOpen,
+      secondFile: (secondPaneOpen && secondPaneRef.current?.getCurrentFile()) || "",
+      splitRatio: secondPaneOpen ? splitRatio : 0,
+    };
+    const next = [...savedViews.filter((v) => v.name !== name), view];
+    const saved = await api.put("/api/saved-views", { views: next });
+    setSavedViews(saved.views || []);
+  }, [savedViews, currentFile, secondPaneOpen, splitRatio]);
+
+  const deleteSavedView = useCallback(async (name) => {
+    const next = savedViews.filter((v) => v.name !== name);
+    const saved = await api.put("/api/saved-views", { views: next });
+    setSavedViews(saved.views || []);
+  }, [savedViews]);
+
+  const restoreSavedView = useCallback(async (savedView) => {
+    if (savedView.primaryFile) {
+      await loadFile(savedView.primaryFile);
+      setView("outline");
+    }
+    if (savedView.splitOpen && savedView.secondFile) {
+      if (savedView.splitRatio && savedView.splitRatio > 0.15 && savedView.splitRatio < 0.85) {
+        setSplitRatioPersisted(savedView.splitRatio);
+      }
+      if (secondPaneOpen && secondPaneRef.current) {
+        secondPaneRef.current.loadFile(savedView.secondFile);
+      } else {
+        pendingSecondPaneFileRef.current = savedView.secondFile;
+        setSecondPaneOpen(true);
+      }
+      setActivePane("primary");
+    } else if (secondPaneOpen) {
+      setSecondPaneOpen(false);
+      setActivePane("primary");
+    }
+  }, [loadFile, setView, secondPaneOpen, setSplitRatioPersisted]);
 
   const goToJournalDate = useCallback(async (dateStr) => {
     if (!dateStr) return;
@@ -11980,6 +12086,10 @@ function App() {
             savedSearches=${savedSearches}
             onRunSavedSearch=${runSavedSearch}
             onDeleteSavedSearch=${deleteSavedSearch}
+            savedViews=${savedViews}
+            onSaveCurrentView=${saveCurrentAsView}
+            onRunSavedView=${restoreSavedView}
+            onDeleteSavedView=${deleteSavedView}
             navPanelVisible=${navPanelVisible} onToggleNavPanel=${toggleNavPanel} />
         `}
         ${navPanelVisible && !textMode && html`

@@ -333,6 +333,20 @@ func Register(mux *http.ServeMux, store *orgfile.Store, onSave func(), defaultFi
 		}
 	})
 
+	// Saved views — named split-pane layouts (which file is in the primary
+	// pane, and which file + split ratio in the second pane if it was
+	// open), for restoring "the same two files in the same panes" later.
+	mux.HandleFunc("/api/saved-views", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			h.getSavedViews(w, r)
+		case http.MethodPut:
+			h.putSavedViews(w, r)
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
+	})
+
 	// Workspace-wide agenda scan — returns all nodes with SCHEDULED or DEADLINE across all files.
 	mux.HandleFunc("/api/agenda", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
