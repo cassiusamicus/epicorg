@@ -8026,13 +8026,33 @@ function App() {
     // give a focused editable field's own internal selection priority over
     // the page selection on copy, so without this the clipboard silently
     // gets just that one node's title instead of everything the user
-    // highlighted. Override with the real page selection whenever one exists.
+    // highlighted. Use the real page selection and publish both clipboard
+    // representations so Ctrl+C pastes correctly into rich editors such as
+    // CKEditor. Keep selections in note previews on the browser's native
+    // path, since their DOM already contains the appropriate inline markup.
     const onCopy = (e) => {
       const sel = window.getSelection();
       const text = sel && !sel.isCollapsed ? sel.toString() : "";
-      if (!text || !e.clipboardData) return;
+      if (!text || !e.clipboardData || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      const rows = [...document.querySelectorAll(".node-row[data-node-id]")];
+      const selectedTitle = rows.some((row) => {
+        const title = row.querySelector(".node-title-preview");
+        return title && range.intersectsNode(title);
+      });
+      if (!selectedTitle) return;
+      const selectedRows = rows.filter((row) => range.intersectsNode(row));
+      if (selectedRows.length === 0) return;
+
+      const items = selectedRows.map((row) => {
+        const node = tree.findNode(nodesRef.current || [], row.dataset.nodeId);
+        return node ? { node, depth: parseInt(row.dataset.depth || "0", 10) } : null;
+      }).filter(Boolean);
+      if (items.length === 0) return;
+
       e.preventDefault();
-      e.clipboardData.setData("text/plain", text);
+      e.clipboardData.setData("text/html", `<!DOCTYPE html><html><body>${tree.selectionToHtml(items)}</body></html>`);
+      e.clipboardData.setData("text/plain", tree.selectionToPlainText(items));
     };
 
     document.addEventListener("dragover", onDragOver);
@@ -9924,6 +9944,38 @@ function App() {
   const copyPlainRef = useRef(null);
   useEffect(() => { copyFormattedRef.current = copyAsFormatted; }, [copyAsFormatted]);
   useEffect(() => { copyPlainRef.current = copyAsPlain; }, [copyAsPlain]);
+
+  // Native Ctrl+C should preserve the outline's rendered formatting when the
+  // user block-selects headings. The focused title textarea is intentionally
+  // kept separate from the rendered titles, so without this browser copy can
+  // fall back to copying only that one textarea's plain text.
+  useEffect(() => {
+    const onCopy = (e) => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !e.clipboardData || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      const rows = [...document.querySelectorAll(".node-row[data-node-id]")];
+      const selectedTitle = rows.some((row) => {
+        const title = row.querySelector(".node-title-preview");
+        return title && range.intersectsNode(title);
+      });
+      if (!selectedTitle) return;
+
+      const items = rows.map((row) => {
+        if (!range.intersectsNode(row)) return null;
+        const node = tree.findNode(visibleNodesRef.current || nodesRef.current || [], row.dataset.nodeId);
+        return node ? { node, depth: parseInt(row.dataset.depth || "0", 10) } : null;
+      }).filter(Boolean);
+      if (items.length === 0) return;
+
+      e.preventDefault();
+      e.clipboardData.setData("text/html", `<!DOCTYPE html><html><body>${tree.selectionToHtml(items)}</body></html>`);
+      e.clipboardData.setData("text/plain", tree.selectionToPlainText(items));
+    };
+    document.addEventListener("copy", onCopy);
+    return () => document.removeEventListener("copy", onCopy);
+  }, []);
+
   const toggleHoistRef = useRef(null);
   useEffect(() => { toggleHoistRef.current = toggleHoist; }, [toggleHoist]);
 
