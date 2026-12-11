@@ -8045,7 +8045,7 @@ function App() {
       if (selectedRows.length === 0) return;
 
       const items = selectedRows.map((row) => {
-        const node = tree.findNode(nodesRef.current || [], row.dataset.nodeId);
+        const node = tree.findNode(visibleNodesRef.current || nodesRef.current || [], row.dataset.nodeId);
         return node ? { node, depth: parseInt(row.dataset.depth || "0", 10) } : null;
       }).filter(Boolean);
       if (items.length === 0) return;
@@ -9944,37 +9944,6 @@ function App() {
   const copyPlainRef = useRef(null);
   useEffect(() => { copyFormattedRef.current = copyAsFormatted; }, [copyAsFormatted]);
   useEffect(() => { copyPlainRef.current = copyAsPlain; }, [copyAsPlain]);
-
-  // Native Ctrl+C should preserve the outline's rendered formatting when the
-  // user block-selects headings. The focused title textarea is intentionally
-  // kept separate from the rendered titles, so without this browser copy can
-  // fall back to copying only that one textarea's plain text.
-  useEffect(() => {
-    const onCopy = (e) => {
-      const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || !e.clipboardData || !sel.rangeCount) return;
-      const range = sel.getRangeAt(0);
-      const rows = [...document.querySelectorAll(".node-row[data-node-id]")];
-      const selectedTitle = rows.some((row) => {
-        const title = row.querySelector(".node-title-preview");
-        return title && range.intersectsNode(title);
-      });
-      if (!selectedTitle) return;
-
-      const items = rows.map((row) => {
-        if (!range.intersectsNode(row)) return null;
-        const node = tree.findNode(visibleNodesRef.current || nodesRef.current || [], row.dataset.nodeId);
-        return node ? { node, depth: parseInt(row.dataset.depth || "0", 10) } : null;
-      }).filter(Boolean);
-      if (items.length === 0) return;
-
-      e.preventDefault();
-      e.clipboardData.setData("text/html", `<!DOCTYPE html><html><body>${tree.selectionToHtml(items)}</body></html>`);
-      e.clipboardData.setData("text/plain", tree.selectionToPlainText(items));
-    };
-    document.addEventListener("copy", onCopy);
-    return () => document.removeEventListener("copy", onCopy);
-  }, []);
 
   const toggleHoistRef = useRef(null);
   useEffect(() => { toggleHoistRef.current = toggleHoist; }, [toggleHoist]);
