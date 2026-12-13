@@ -1748,5 +1748,81 @@ test("wrapSelectionAsLink: works at the start and end of the string", () => {
   assertEqual(value, "[[https://x.com][Hello]]");
 });
 
+// --- treeToHtml / selectionToHtml / treeToPlainText / selectionToPlainText ---
+
+test("treeToHtml: renders a flat list as a single <ul> of <li> titles", () => {
+  const nodes = [{ title: "First" }, { title: "Second" }];
+  assertEqual(tree.treeToHtml(nodes), "<ul><li>First</li><li>Second</li></ul>");
+});
+
+test("treeToHtml: nests a child's <ul> inside its parent's <li>", () => {
+  const nodes = [{ title: "Parent", children: [{ title: "Child" }] }];
+  assertEqual(tree.treeToHtml(nodes), "<ul><li>Parent<ul><li>Child</li></ul></li></ul>");
+});
+
+test("treeToHtml: renders body lines as <p>, before any nested children", () => {
+  const nodes = [{ title: "Parent", body: "line one\nline two", children: [{ title: "Child" }] }];
+  assertEqual(
+    tree.treeToHtml(nodes),
+    "<ul><li>Parent<p>line one</p><p>line two</p><ul><li>Child</li></ul></li></ul>"
+  );
+});
+
+test("treeToHtml: skips blank body lines and nodes with no title/body/children", () => {
+  const nodes = [{ title: "", body: "", children: [] }, { title: "Real", body: "a\n\nb" }];
+  assertEqual(tree.treeToHtml(nodes), "<ul><li>Real<p>a</p><p>b</p></li></ul>");
+});
+
+test("treeToHtml: renders org links as real anchors, not headings", () => {
+  const nodes = [{ title: "See [[https://example.com][the source]]" }];
+  assertEqual(
+    tree.treeToHtml(nodes),
+    '<ul><li>See <a href="https://example.com" target="_blank" rel="noopener noreferrer">the source</a></li></ul>'
+  );
+});
+
+test("treeToHtml: empty input produces no markup", () => {
+  assertEqual(tree.treeToHtml([]), "");
+  assertEqual(tree.treeToHtml(null), "");
+});
+
+test("selectionToHtml: nests selected rows by relative depth, same as treeToHtml", () => {
+  const items = [
+    { node: { title: "Top" }, depth: 0 },
+    { node: { title: "Nested" }, depth: 1 },
+    { node: { title: "Sibling of Top" }, depth: 0 },
+  ];
+  assertEqual(
+    tree.selectionToHtml(items),
+    "<ul><li>Top<ul><li>Nested</li></ul></li><li>Sibling of Top</li></ul>"
+  );
+});
+
+test("selectionToHtml: a depth gap (folded ancestor not selected) nests directly, no empty level", () => {
+  const items = [
+    { node: { title: "Top" }, depth: 0 },
+    { node: { title: "Grandchild" }, depth: 2 },
+  ];
+  assertEqual(
+    tree.selectionToHtml(items),
+    "<ul><li>Top<ul><li>Grandchild</li></ul></li></ul>"
+  );
+});
+
+test("selectionToHtml: skips items with no title/body", () => {
+  const items = [{ node: { title: "" }, depth: 0 }, { node: { title: "Kept" }, depth: 0 }];
+  assertEqual(tree.selectionToHtml(items), "<ul><li>Kept</li></ul>");
+});
+
+test("treeToPlainText: indents children by two spaces per depth level", () => {
+  const nodes = [{ title: "Parent", children: [{ title: "Child" }] }];
+  assertEqual(tree.treeToPlainText(nodes), "Parent\n  Child\n");
+});
+
+test("selectionToPlainText: indents by the given depth, independent of real tree structure", () => {
+  const items = [{ node: { title: "Top" }, depth: 0 }, { node: { title: "Nested" }, depth: 1 }];
+  assertEqual(tree.selectionToPlainText(items), "Top\n  Nested\n");
+});
+
 // --- Done ---
 report();

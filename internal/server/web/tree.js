@@ -1709,21 +1709,29 @@ export function stripOrgMarkup(text) {
   return s;
 }
 
-// Convert a node tree to an HTML string suitable for rich-text clipboard.
-// Depth 0 → <h1>, depth 1 → <h2>, … capped at <h6>.
-export function treeToHtml(nodes, depth = 0) {
-  let html = "";
-  for (const node of (nodes || [])) {
-    if (!node.title && !node.body && !(node.children?.length)) continue;
-    const tag = "h" + Math.min(depth + 1, 6);
-    html += `<${tag}>${renderOrgInline(node.title || "")}</${tag}>\n`;
+// Convert a node tree to an HTML string suitable for rich-text clipboard, as
+// a nested bulleted list (<ul><li>, with a child's own <ul> nested inside its
+// <li>). Headings (<h1>-<h6>) were tried first, but most forum/webmail rich
+// editors (e.g. CKEditor) strip or flatten heading tags on paste, and even
+// when they don't, headings carry no visual indentation of their own — so a
+// pasted outline came through as a flat wall of text with no sense of
+// hierarchy. Nested lists are near-universally preserved on paste and show
+// the parent/child structure directly through indentation.
+export function treeToHtml(nodes) {
+  const items = (nodes || []).filter((node) => node.title || node.body || node.children?.length);
+  if (items.length === 0) return "";
+  let html = "<ul>";
+  for (const node of items) {
+    html += `<li>${renderOrgInline(node.title || "")}`;
     if (node.body) {
       for (const line of node.body.split("\n")) {
-        if (line.trim()) html += `<p>${renderOrgInline(line)}</p>\n`;
+        if (line.trim()) html += `<p>${renderOrgInline(line)}</p>`;
       }
     }
-    if (node.children?.length) html += treeToHtml(node.children, depth + 1);
+    if (node.children?.length) html += treeToHtml(node.children);
+    html += "</li>";
   }
+  html += "</ul>";
   return html;
 }
 
@@ -1744,21 +1752,31 @@ export function treeToPlainText(nodes, depth = 0) {
   return text;
 }
 
-// Convert a flat list of {node, depth} pairs (from a drag/text selection) to HTML.
-// Does NOT recurse into children — only the explicitly selected rows are rendered.
-export function selectionToHtml(items) {
-  let html = "";
+// Rebuilds a {children} tree from a flat list of {node, depth} pairs (the
+// shape a drag/text selection produces, by the depth each selected row
+// happened to be rendered at — not necessarily every node's full subtree).
+// A depth that jumps by more than one (an ancestor was folded/filtered out
+// of what got selected) just nests directly under the nearest shallower
+// selected ancestor, without inventing an empty level for the gap.
+function itemsToTree(items) {
+  const roots = [];
+  const stack = []; // {depth, entry} for currently open ancestors, shallowest first
   for (const { node, depth } of (items || [])) {
     if (!node.title && !node.body) continue;
-    const tag = "h" + Math.min(depth + 1, 6);
-    html += `<${tag}>${renderOrgInline(node.title || "")}</${tag}>\n`;
-    if (node.body) {
-      for (const line of node.body.split("\n")) {
-        if (line.trim()) html += `<p>${renderOrgInline(line)}</p>\n`;
-      }
-    }
+    const entry = { title: node.title, body: node.body, children: [] };
+    while (stack.length > 0 && stack[stack.length - 1].depth >= depth) stack.pop();
+    (stack.length > 0 ? stack[stack.length - 1].entry.children : roots).push(entry);
+    stack.push({ depth, entry });
   }
-  return html;
+  return roots;
+}
+
+// Convert a flat list of {node, depth} pairs (from a drag/text selection) to
+// HTML. Does NOT recurse into children not themselves present in `items` —
+// only the explicitly selected rows are rendered — but rows that ARE present
+// nest under one another by relative depth, same as treeToHtml.
+export function selectionToHtml(items) {
+  return treeToHtml(itemsToTree(items));
 }
 
 // Convert a flat list of {node, depth} pairs (from a drag/text selection) to plain text.
