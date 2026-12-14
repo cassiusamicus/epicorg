@@ -392,8 +392,14 @@ func (h *handlers) putDoc(w http.ResponseWriter, r *http.Request) {
 func docToContent(doc model.Document) string {
 	items := model.ItemsFromTree(doc.Nodes, 1)
 	preamble := doc.Preamble
-	if preamble != "" && !strings.HasSuffix(preamble, "\n") {
-		preamble += "\n"
+	if preamble != "" {
+		// doc.Preamble arrives with its trailing newlines already trimmed
+		// (see extractPreamble), so the original blank-line count before
+		// the first heading isn't recoverable here either — same
+		// limitation as body content. Separating by exactly one blank
+		// line, like extractBody now does between body blocks, keeps this
+		// consistent and stops it being collapsed to zero.
+		preamble = strings.TrimRight(preamble, "\n") + "\n\n"
 	}
 	return preamble + items.ToOrg()
 }
