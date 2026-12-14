@@ -93,6 +93,18 @@ func emphasisMarker(kind string) string {
 	}
 }
 
+// extractBody joins a heading's non-headline, non-property-drawer children
+// into its body text. go-org splits body content into separate sibling
+// nodes wherever the original file had a blank line (a paragraph, a list, a
+// #+BEGIN block, …), but it does not record how many blank lines separated
+// them — that information simply isn't part of the AST. Joining with "\n"
+// would put sibling blocks on back-to-back lines with no blank line between
+// them, and since org treats any two lines with no blank line between them
+// as the same paragraph, that silently merges unrelated paragraphs into one
+// on every save. Joining with a single blank line keeps every sibling block
+// distinct on a reparse — the one thing that actually changes the document's
+// meaning — even though it can't reproduce extra original blank lines
+// exactly (unrecoverable from the AST either way).
 func extractBody(children []org.Node) string {
 	var parts []string
 	for _, child := range children {
@@ -108,5 +120,5 @@ func extractBody(children []org.Node) string {
 			}
 		}
 	}
-	return strings.Join(parts, "\n")
+	return strings.Join(parts, "\n\n")
 }

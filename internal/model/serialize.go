@@ -10,19 +10,21 @@ import (
 func (items Items) ToOrg() string {
 	var b strings.Builder
 	prevLevel := 0
-	prevIsBody := false
 	for _, item := range items {
 		if item.IsBody {
 			for _, line := range strings.Split(item.Title, "\n") {
 				b.WriteString(line)
 				b.WriteString("\n")
 			}
-			prevIsBody = true
 			continue
 		}
 
-		// Blank line before top-level headings (except the first)
-		if !prevIsBody && item.Level <= prevLevel && item.Level == 1 && b.Len() > 0 {
+		// Blank line before top-level headings (except the first) —
+		// including right after a body: extractBody never leaves trailing
+		// blank content (it's trimmed per sibling block before joining),
+		// so this must fire unconditionally here too, or there'd be zero
+		// blank lines between a body and the next top-level heading.
+		if item.Level <= prevLevel && item.Level == 1 && b.Len() > 0 {
 			b.WriteString("\n")
 		}
 
@@ -57,7 +59,6 @@ func (items Items) ToOrg() string {
 		}
 
 		prevLevel = item.Level
-		prevIsBody = false
 	}
 	return b.String()
 }
