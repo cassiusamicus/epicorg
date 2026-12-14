@@ -4193,6 +4193,12 @@ body.dnd-dragging, body.dnd-dragging * { cursor: move !important; user-select: n
 .note-ctx-item:hover:not(:disabled) { background: var(--focused-bg); }
 .note-ctx-item:disabled { color: var(--text-dim); cursor: default; }
 .note-ctx-sep { height: 1px; background: var(--border); margin: 3px 0; }
+.note-ctx-hint {
+  padding: 4px 14px 2px;
+  font-size: 11px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
 
 .journal-menu-item-danger { color: var(--danger); }
 .journal-menu-item-danger:hover:not(:disabled) { background: var(--danger-bg); }

@@ -440,6 +440,8 @@ function NoteContextMenu({ x, y, sel, textarea, nodeId, dispatch, onCommit, onIn
       <button className="note-ctx-item" disabled=${!hasBody} onClick=${doWrapAsQuoteBlock}>Insert Quote Block</button>
       <button className="note-ctx-item" disabled=${!hasBody} onClick=${doWrapAsVerseBlock}>Insert Verse Block</button>
       <button className="note-ctx-item" disabled=${!hasBody} onClick=${doWrapAsCenterBlock}>Insert Center Block</button>
+      <div className="note-ctx-sep" />
+      <div className="note-ctx-hint">Shift+right-click for spelling suggestions</div>
     </div>
   `;
 }
@@ -1336,6 +1338,12 @@ function NodeBody({ node, dispatch, isEditing, isPreview, titleFormatMode, notes
             onChange=${(e) => { dispatch(contentTargetId, "change-body", pastedRawValue(e)); triggerLinkPicker(e.target, e, true); }}
             onContextMenu=${(e) => {
               if (isReadOnlyContent) return;
+              // Shift+right-click defers to the browser's own native menu
+              // instead — the only way to reach spelling-correction
+              // suggestions and "Add to dictionary" for a misspelled word,
+              // since browsers don't expose that suggestion list to page
+              // JS at all; it only ever renders inside their native menu.
+              if (e.shiftKey) return;
               e.preventDefault();
               const ta = e.target;
               // Prefer the last real selection the user actually made over
