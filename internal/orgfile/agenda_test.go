@@ -100,3 +100,17 @@ func TestScanAgendaDeadlineOnlyItemHasNoReminder(t *testing.T) {
 		t.Fatalf("deadline-only items should not carry a Reminder (feature only applies to SCHEDULED), got %q", found.Reminder)
 	}
 }
+
+func TestParseAgendaTimeUsesStartOfRange(t *testing.T) {
+	cases := map[string]string{
+		"<2026-12-26 Sat 06:00-06:30>": "06:00",
+		"<2026-12-26 Sat 06:00>":       "06:00",
+		"<2026-12-26 Sat 19:00 +1w>":   "19:00",
+		"<2026-12-26 Sat>":             "",
+	}
+	for in, want := range cases {
+		if got := parseAgendaTime(in); got != want {
+			t.Errorf("parseAgendaTime(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -26,7 +26,7 @@ type AgendaItem struct {
 }
 
 var agendaDateRe = regexp.MustCompile(`<(\d{4}-\d{2}-\d{2})`)
-var agendaTimeRe = regexp.MustCompile(`<\d{4}-\d{2}-\d{2}[^>]*\b(\d{2}:\d{2})\b`)
+var agendaTimeRe = regexp.MustCompile(`<\d{4}-\d{2}-\d{2}[^>]*?\b(\d{2}:\d{2})\b`) // lazy: the START of a range like 06:00-06:30
 
 func parseAgendaDate(val string) string {
 	m := agendaDateRe.FindStringSubmatch(val)
